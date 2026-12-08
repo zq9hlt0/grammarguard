@@ -23,7 +23,7 @@ to PyPI; install the code from this repository instead of `pip install grammargu
 In a POSIX shell:
 
 ```bash
-git clone https://github.com/anishpentyala/grammarguard.git
+git clone https://github.com/zq9hlt0/grammarguard.git
 cd grammarguard
 python3 -m venv .venv
 . .venv/bin/activate

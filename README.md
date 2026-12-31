@@ -35,7 +35,7 @@ pattern: \d{4}-\d{2}-\d{2}   mode: fullmatch
 satisfiable: True
 shortest witnesses: ["0000-00-00"]
 sample matches (<= 16, truncated=True): ["0000-00-00", "0000-00-01", ...]
-near-miss controls (all rejected): ["000-00-00", "00000-00-00", ...]
+near-miss controls (all rejected): ["000-00-00", "a000-00-00", ...]
 common literal prefix: ""
 length bounds: min=10 max=10  finite=True
 automaton: 11 DFA states (11 minimized), 10 transitions

@@ -63,7 +63,7 @@ grammarguard '\d{4}' --mode search             # JSON Schema `pattern` semantics
 | automaton size (DFA + minimized DFA) | How big is the automaton the engine compiles? Explosion warnings. |
 | length bounds + finiteness | Min/max output length (useful for `max_tokens` budgeting); is the language finite? |
 | common literal prefix | Do all outputs share a stable prefix? (prompt-cache friendliness) |
-| ReDoS hazard lint | Does the pattern contain known catastrophic-backtracking shapes? |
+| ReDoS hazard lint | Can a loop read the same text two ways, or does the pattern have another known backtracking shape? |
 | pattern intersection | Do two patterns accept a common string? (constraint vs. wrapper format) |
 | dead-token analysis | Which vocabulary tokens can never appear in any accepted string? |
 
@@ -106,6 +106,10 @@ patterns with positive *and* negative control strings.
 - The ReDoS lint is **heuristic hazard detection, not a safety proof**. A
   clean report means none of the known hazard shapes were found — it does not
   prove the pattern is safe with a backtracking engine.
+  Nested and alternating loops are reported only when some text can be read
+  two ways, so `^[a-z0-9]+(-[a-z0-9]+)*$` is quiet. Loops too large to check
+  are reported by shape. Polynomial blowups are only covered by the
+  `adjacent-overlap` rule.
 - Dead-token analysis is **conservative, character-level and
   substring-based**: it compares raw token *text* against accepted *strings*.
   A "dead" token is provably unusable (its text occurs in no accepted
@@ -137,7 +141,7 @@ grammarguard.redos_lint(grammarguard.parse("(a+)+"))
 ## Development
 
 ```bash
-python -m pytest tests/    # 124 tests, stdlib + pytest only
+python -m pytest tests/    # 134 tests, stdlib + pytest only
 ```
 
 ## Differentiation

@@ -9,10 +9,15 @@ engines (Python ``re``, validator libraries), and vLLM added regex compile
 timeouts precisely because pathological patterns reach engines. See:
 https://github.com/vllm-project/vllm/security/advisories/GHSA-rwxx-mrjm-wc2m
 
+nested-unbounded and overlapping-alternatives are dropped when the loop can
+read any text only one way (see ambiguity.py).
+
 Rules (each returns a finding with risk "high" or "medium"):
 
   nested-unbounded        an unbounded quantifier inside another unbounded
                           quantifier, e.g. (a+)+  ([a-zA-Z]+)*
+  ambiguous-repeat        a loop that can read the same text two ways without
+                          matching the shapes here, e.g. (\\d\\d?)*
   nullable-loop           an unbounded quantifier whose body can match the
                           empty string, e.g. (a?)*  (|ab)*
   overlapping-alternatives an unbounded quantifier directly over an
@@ -27,6 +32,7 @@ from __future__ import annotations
 
 from typing import List
 
+from .ambiguity import exponentially_ambiguous
 from .regex_ast import (
     Alt,
     AnchorEnd,
@@ -103,10 +109,21 @@ def lint(node) -> List[dict]:
     def add(rule, risk, detail):
         findings.append({"rule": rule, "risk": risk, "detail": detail})
 
-    def walk(n, inside_unbounded: bool):
+    def walk(n, inside_unbounded: bool, ambiguous):
         if isinstance(n, Repeat):
             unbounded = n.max_count is None
-            if unbounded and inside_unbounded:
+            if unbounded and not inside_unbounded:
+                # None means too large to decide: keep the shape rules.
+                ambiguous = exponentially_ambiguous(n)
+                if ambiguous:
+                    add(
+                        "ambiguous-repeat",
+                        "high",
+                        "an unbounded quantifier can match the same text in "
+                        "more than one way; a failing match can take "
+                        "exponential time",
+                    )
+            if unbounded and inside_unbounded and ambiguous is not False:
                 add(
                     "nested-unbounded",
                     "high",
@@ -121,7 +138,7 @@ def lint(node) -> List[dict]:
                     "unbounded quantifier whose body can match the empty "
                     "string; engines may loop or blow up",
                 )
-            if unbounded and isinstance(n.node, Alt):
+            if unbounded and ambiguous is not False and isinstance(n.node, Alt):
                 branches = n.node.branches
                 for i in range(len(branches)):
                     for j in range(i + 1, len(branches)):
@@ -139,7 +156,7 @@ def lint(node) -> List[dict]:
                     else:
                         continue
                     break
-            walk(n.node, inside_unbounded or unbounded)
+            walk(n.node, inside_unbounded or unbounded, ambiguous)
             return
         if isinstance(n, Seq):
             parts = n.parts
@@ -160,14 +177,17 @@ def lint(node) -> List[dict]:
                             "quadratic backtracking",
                         )
             for p in parts:
-                walk(p, inside_unbounded)
+                walk(p, inside_unbounded, ambiguous)
             return
         if isinstance(n, Alt):
             for b in n.branches:
-                walk(b, inside_unbounded)
+                walk(b, inside_unbounded, ambiguous)
             return
 
-    walk(node, False)
+    walk(node, False, None)
+    named = {"nested-unbounded", "nullable-loop", "overlapping-alternatives"}
+    if any(f["rule"] in named for f in findings):
+        findings = [f for f in findings if f["rule"] != "ambiguous-repeat"]
     # dedupe identical (rule, risk) pairs, keep first detail
     seen = set()
     uniq = []

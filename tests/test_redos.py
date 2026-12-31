@@ -54,3 +54,44 @@ def test_findings_have_detail_and_dedupe():
         assert f["risk"] in ("high", "medium")
     keys = [(f["rule"], f["risk"]) for f in findings]
     assert len(keys) == len(set(keys))
+
+
+def test_loops_with_one_way_to_split_are_quiet():
+    # a separator or a fixed marker leaves one way to read any string
+    for pattern in [
+        "^[a-z0-9]+(-[a-z0-9]+)*$",
+        "^[0-9]+(\\.[0-9]+)+$",
+        "(?:/(?:[^~/]|~[01])*)*",
+        "(a+b)+",
+        "(ab|ac)*d",
+        "(?:x[0-9]{0,2})*",
+    ]:
+        high = [f for f in redos_lint(parse(pattern)) if f["risk"] == "high"]
+        assert high == [], pattern
+
+
+def test_nested_loop_with_two_ways_stays_flagged():
+    for pattern in [
+        "^([A-Za-z_]\\w*(\\.\\w+)*)*$",
+        "^(/)?([^/ ]+(/)?)+$",
+        "^(.+/)+(.+)$",
+    ]:
+        assert ("nested-unbounded", "high") in rules_for(pattern), pattern
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "(\\d\\d?)*",
+        "(?:x-{0,2}-?)*",
+        "(?:(?:a?)?b)*",
+        "(?:(?:c{0,2})?d)*",
+    ],
+)
+def test_ambiguity_without_a_known_shape_is_flagged(pattern):
+    assert ("ambiguous-repeat", "high") in rules_for(pattern)
+
+
+def test_too_large_to_decide_keeps_the_shape_rule():
+    assert ("nested-unbounded", "high") in rules_for("(?:a+b[cd]{400})*")
+    assert rules_for("(?:(?:(?:(){500}){500}){500})*") is not None

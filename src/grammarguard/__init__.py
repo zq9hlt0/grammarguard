@@ -36,7 +36,7 @@ from .regex_ast import (
 )
 from .tokens import dead_tokens, load_vocab
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "analyze",

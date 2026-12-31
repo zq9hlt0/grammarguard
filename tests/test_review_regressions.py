@@ -3,6 +3,7 @@
 Each test names the finding it pins down. Do not weaken these without
 re-review."""
 
+import random
 import re
 import time
 
@@ -267,3 +268,27 @@ def test_bare_alternation_still_branch_local_after_group_fix():
     # mixed: ^(a)|b - anchor binds first branch, second branch unanchored
     for s in ("a", "b", "xb", "xa"):
         assert _search_accept("^(a)|b", s) == bool(re.search(r"^(a)|b", s)), s
+
+
+def test_search_mode_wide_alternation_stays_small():
+    units = "(em|ex|ch|vw|vh|cm|mm|in|pt|pc|px|rem|vmin|vmax|%)"
+    r = analyze(units, mode="search")
+    assert r["min_dfa_states"] < 32
+
+
+def test_search_mode_grouped_branches_match_re():
+    pattern = "^ab|c|de|fg|h|ij|kl|m$"
+    atoms = ["a", "b", "c", "d", "e", "h", "i", "j", "k", "l", "m", "x", "\n"]
+    rng = random.Random(0)
+    samples = ["", "kl", "m", "xde", "ab\n", "\nab"]
+    samples += [
+        "".join(rng.choice(atoms) for _ in range(rng.randint(1, 4)))
+        for _ in range(3000)
+    ]
+    from grammarguard.analyses import _wrap_search
+
+    dfa = compile_ast(_wrap_search(parse(pattern)))
+    # \Z: unlike re's $, the model's $ is the true end of the string
+    expected = re.compile(pattern.replace("$", r"\Z"))
+    for s in samples:
+        assert simulate(dfa, s) == bool(expected.search(s)), repr(s)

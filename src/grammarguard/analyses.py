@@ -32,16 +32,29 @@ def _dotall_star():
 def _wrap_search(ast):
     """Wrap a pattern for substring (JSON Schema `pattern`-style) semantics.
 
-    Anchors are branch-local: ^a|b is (^a)|(b), so each alternation branch
-    is wrapped independently and an anchored side is not wrapped. ^foo$
-    in search mode only matches the whole string "foo".
+    Anchors are branch-local: ^a|b is (^a)|(b), so an anchored side is not
+    wrapped. ^foo$ in search mode only matches the whole string "foo".
+
+    Branches with the same anchors share one wrapper. Wrapping each of N
+    words on its own makes the automaton remember which of them it has
+    seen, which needs about 2**N states.
     """
-    if isinstance(ast, Alt):
-        return Alt(tuple(_wrap_search_branch(b) for b in ast.branches))
-    return _wrap_search_branch(ast)
+    if not isinstance(ast, Alt):
+        return _wrap_search_branch(*_split_anchors(ast))
+    groups: dict = {}
+    for branch in ast.branches:
+        start, inner, end = _split_anchors(branch)
+        groups.setdefault((start, end), []).append(inner)
+    wrapped = [
+        _wrap_search_branch(
+            start, inners[0] if len(inners) == 1 else Alt(tuple(inners)), end
+        )
+        for (start, end), inners in groups.items()
+    ]
+    return wrapped[0] if len(wrapped) == 1 else Alt(tuple(wrapped))
 
 
-def _wrap_search_branch(ast):
+def _split_anchors(ast):
     parts = list(ast.parts) if isinstance(ast, Seq) else [ast]
     anchored_start = bool(parts) and isinstance(parts[0], AnchorStart)
     anchored_end = bool(parts) and isinstance(parts[-1], AnchorEnd)
@@ -55,6 +68,10 @@ def _wrap_search_branch(ast):
         inner = parts[0]
     else:
         inner = Seq(tuple(parts))
+    return anchored_start, inner, anchored_end
+
+
+def _wrap_search_branch(anchored_start, inner, anchored_end):
     out = []
     if not anchored_start:
         out.append(_dotall_star())

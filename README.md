@@ -18,8 +18,10 @@ engine will see.
 
 ## Install from source
 
-Python 3.10 or newer and Git are required. This project is not currently published
-to PyPI; install the code from this repository instead of `pip install grammarguard`.
+Python 3.10 or newer and Git are required. PyPI has grammarguard 0.1.1, which
+is older than this repository: in `--mode search` it can hit the size limit on a
+wide alternation, and its ReDoS lint flags some loops that are safe. To get the
+current code, install from this repository instead of `pip install grammarguard`.
 In a POSIX shell:
 
 ```bash
